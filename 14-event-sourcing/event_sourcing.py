@@ -76,8 +76,11 @@ class Account:
     def load(cls, store: EventStore, stream: str, upto_version: int | None = None,
              snapshot: Account | None = None) -> Account:
         """Replay events (optionally starting from a snapshot, optionally stopping early)."""
-        account = Account(snapshot.balance, snapshot.is_open, snapshot.version) if snapshot \
-            else Account()
+        # A snapshot after the target already includes events beyond it.
+        if snapshot is not None and (upto_version is None or snapshot.version <= upto_version):
+            account = Account(snapshot.balance, snapshot.is_open, snapshot.version)
+        else:
+            account = Account()
         for event in store.read(stream, after_version=account.version):
             if upto_version is not None and event.version > upto_version:
                 break  # time travel: the state as it was at upto_version

@@ -81,6 +81,22 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(full, fast)  # same balance, open flag and version
         self.assertEqual((full.events_applied, fast.events_applied), (26, 6))
 
+    def test_loading_at_a_version_with_a_snapshot(self) -> None:
+        store, snapshots = EventStore(), SnapshotStore(every=3)
+        live = opened_with(store, "a", 100, 50)
+        snapshots.maybe_save("a", live)
+        snapshot = snapshots.latest("a")
+        self.assertIsNotNone(snapshot)
+        store.append("a", "Withdrew", 30, expected_version=3)
+        store.append("a", "Deposited", 25, expected_version=4)
+
+        for version, events_applied in ((0, 0), (2, 2), (3, 0), (4, 1)):
+            with self.subTest(version=version):
+                expected = Account.load(store, "a", upto_version=version)
+                actual = Account.load(store, "a", upto_version=version, snapshot=snapshot)
+                self.assertEqual(actual, expected)
+                self.assertEqual(actual.events_applied, events_applied)
+
     def test_bad_interval_raises(self) -> None:
         with self.assertRaises(ValueError):
             SnapshotStore(every=0)
